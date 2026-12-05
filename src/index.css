@@ -1,0 +1,188 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Syntax highlighting palette inside dark-framed code cards */
+.seekho-code-block {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+.seekho-code-block .hljs-comment,
+.seekho-code-block .hljs-quote {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.seekho-code-block .hljs-keyword,
+.seekho-code-block .hljs-selector-tag,
+.seekho-code-block .hljs-subst {
+  color: #7dd3fc;
+  font-weight: 500;
+}
+
+.seekho-code-block .hljs-number,
+.seekho-code-block .hljs-literal,
+.seekho-code-block .hljs-variable,
+.seekho-code-block .hljs-template-variable,
+.seekho-code-block .hljs-tag .hljs-attr {
+  color: #fcd34d;
+}
+
+.seekho-code-block .hljs-string,
+.seekho-code-block .hljs-doctag {
+  color: #86efac;
+}
+
+.seekho-code-block .hljs-title,
+.seekho-code-block .hljs-section,
+.seekho-code-block .hljs-selector-id {
+  color: #c4b5fd;
+  font-weight: 600;
+}
+
+.seekho-code-block .hljs-type,
+.seekho-code-block .hljs-class .hljs-title,
+.seekho-code-block .hljs-built_in {
+  color: #fda4af;
+}
+
+.seekho-code-block .hljs-attribute,
+.seekho-code-block .hljs-name,
+.seekho-code-block .hljs-regexp,
+.seekho-code-block .hljs-link {
+  color: #67e8f9;
+}
+
+/* KaTeX overflow safety on narrow viewports */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+  margin: 0.75rem 0;
+}
+
+/* Markdown prose polish */
+.seekho-prose h3 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  letter-spacing: -0.01em;
+}
+
+.seekho-prose h3:first-child {
+  margin-top: 0;
+}
+
+.seekho-prose h4 {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.35rem;
+}
+
+.seekho-prose p {
+  line-height: 1.7;
+  margin-bottom: 0.75rem;
+}
+
+.seekho-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.seekho-prose ul,
+.seekho-prose ol {
+  margin: 0.5rem 0 0.85rem 1.35rem;
+  line-height: 1.65;
+}
+
+.seekho-prose ul {
+  list-style-type: disc;
+}
+
+.seekho-prose ol {
+  list-style-type: decimal;
+}
+
+.seekho-prose li {
+  margin-bottom: 0.35rem;
+}
+
+.seekho-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.seekho-prose th,
+.seekho-prose td {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgb(226 232 240);
+  text-align: left;
+}
+
+.dark .seekho-prose th,
+.dark .seekho-prose td {
+  border-color: rgb(51 65 85);
+}
+
+.seekho-prose th {
+  background-color: rgb(241 245 249);
+  font-weight: 600;
+}
+
+.dark .seekho-prose th {
+  background-color: rgb(30 41 59);
+}
+
+.seekho-prose blockquote {
+  padding: 0.65rem 1rem;
+  margin: 0.85rem 0;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(226 232 240);
+  background-color: rgb(248 250 252);
+}
+
+.dark .seekho-prose blockquote {
+  border-color: rgb(51 65 85);
+  background-color: rgb(15 23 42);
+}
