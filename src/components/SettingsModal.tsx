@@ -41,9 +41,9 @@ export function SettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ai-analyzer-history-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `apna-mentor-history-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -106,26 +106,7 @@ export function SettingsModal({
           </div>
 
           {/* Defaults */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1.5">
-              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Default Tutor Mode
-              </span>
-              <select
-                value={preferences.defaultTutorMode}
-                onChange={(e) =>
-                  onUpdatePreferences({
-                    ...preferences,
-                    defaultTutorMode: e.target.value as "hint_first" | "full_explanation",
-                  })
-                }
-                className="w-full px-3 py-2 rounded-lg text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                <option value="hint_first">Hint-First Tutor</option>
-                <option value="full_explanation">Complete Explanation</option>
-              </select>
-            </label>
-
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="space-y-1.5">
               <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Default Subject
@@ -202,7 +183,7 @@ export function SettingsModal({
                   Privacy & Local Storage
                 </p>
                 <p>
-                  AI Analyzer works without an account. Your conversations are stored locally in this browser, and uploaded images are sent only to process your current question without being saved.
+                  Apna Mentor works without an account. Your conversations are stored locally in this browser, and uploaded images are sent only to process your current question without being saved.
                 </p>
               </div>
             </div>

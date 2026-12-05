@@ -1,28 +1,31 @@
-import { Menu, Plus } from "lucide-react";
+import { Menu, Plus, SearchCode } from "lucide-react";
 import type { SubjectType } from "../types/learning.ts";
 
 interface HeaderProps {
   onToggleSidebar: () => void;
   onGoHome: () => void;
   onSelectSubjectHome: (subject: SubjectType) => void;
-  onOpenSettings: () => void;
+  onOpenBinarySearch: () => void;
   onNewChat: () => void;
   activeSubject: SubjectType;
   isOnHome: boolean;
+  isBinarySearchActive: boolean;
 }
 
 export function Header({
   onToggleSidebar,
   onGoHome,
   onSelectSubjectHome,
-  onOpenSettings,
+  onOpenBinarySearch,
   onNewChat,
   activeSubject,
+  isOnHome,
+  isBinarySearchActive,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 md:gap-8">
       {/* Zone 1: Brand Title */}
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -56,8 +59,23 @@ export function Header({
             />
           </svg>
           <span className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
-            AI Analyzer
+            Apna Mentor
           </span>
+        </button>
+
+        {/* Mobile quick icon for Binary Search */}
+        <button
+          type="button"
+          onClick={onOpenBinarySearch}
+          aria-label="Open Binary Search Analyzer"
+          title="Binary Search Analyzer"
+          className={`md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            isBinarySearchActive
+              ? "bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-400"
+              : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <SearchCode className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
 
@@ -70,7 +88,9 @@ export function Header({
           type="button"
           onClick={() => onSelectSubjectHome("math")}
           className={`py-1 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm transition-colors whitespace-nowrap shrink-0 ${
-            activeSubject === "math" ? "text-emerald-700 dark:text-emerald-400 underline" : ""
+            isOnHome && !isBinarySearchActive && activeSubject === "math"
+              ? "text-emerald-700 dark:text-emerald-400 underline"
+              : ""
           }`}
         >
           Maths
@@ -79,7 +99,9 @@ export function Header({
           type="button"
           onClick={() => onSelectSubjectHome("reasoning")}
           className={`py-1 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm transition-colors whitespace-nowrap shrink-0 ${
-            activeSubject === "reasoning" ? "text-amber-700 dark:text-amber-400 underline" : ""
+            isOnHome && !isBinarySearchActive && activeSubject === "reasoning"
+              ? "text-amber-700 dark:text-amber-400 underline"
+              : ""
           }`}
         >
           Reasoning
@@ -88,7 +110,9 @@ export function Header({
           type="button"
           onClick={() => onSelectSubjectHome("programming")}
           className={`py-1 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm transition-colors whitespace-nowrap shrink-0 ${
-            activeSubject === "programming" ? "text-violet-700 dark:text-violet-400 underline" : ""
+            isOnHome && !isBinarySearchActive && activeSubject === "programming"
+              ? "text-violet-700 dark:text-violet-400 underline"
+              : ""
           }`}
         >
           Coding
@@ -97,17 +121,24 @@ export function Header({
           type="button"
           onClick={() => onSelectSubjectHome("general")}
           className={`py-1 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm transition-colors whitespace-nowrap shrink-0 ${
-            activeSubject === "general" ? "text-blue-700 dark:text-blue-400 underline" : ""
+            isOnHome && !isBinarySearchActive && activeSubject === "general"
+              ? "text-blue-700 dark:text-blue-400 underline"
+              : ""
           }`}
         >
           World Q&amp;A
         </button>
         <button
           type="button"
-          onClick={onOpenSettings}
-          className="py-1 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm transition-colors whitespace-nowrap shrink-0"
+          onClick={onOpenBinarySearch}
+          aria-label="Open Binary Search Analyzer"
+          title="Trace Binary Search on any sorted array"
+          className={`inline-flex items-center gap-1.5 py-1 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm transition-colors whitespace-nowrap shrink-0 ${
+            isBinarySearchActive ? "text-violet-700 dark:text-violet-400 underline font-semibold" : ""
+          }`}
         >
-          Settings
+          <SearchCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Binary Search</span>
         </button>
       </nav>
 

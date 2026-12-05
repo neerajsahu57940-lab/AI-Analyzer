@@ -49,12 +49,16 @@ export interface ApiErrorPayload {
   message: string;
   retryable: boolean;
   retryAfterSeconds?: number;
+  autoRetryAttempt?: number;
 }
 
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  originalQuestion?: string;
+  learnerAttempt?: string;
+  imageAttachment?: ImageAttachment;
   createdAt: number;
   subject?: ResolvedSubject;
   language?: string;

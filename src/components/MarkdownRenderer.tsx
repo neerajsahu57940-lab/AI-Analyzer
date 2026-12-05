@@ -14,7 +14,7 @@ interface MarkdownRendererProps {
 function isSafeUrl(href?: string): boolean {
   if (!href) return false;
   try {
-    const parsed = new URL(href, "https://aianalyzer.local");
+    const parsed = new URL(href, "https://apnamentor.local");
     return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:";
   } catch {
     return false;

@@ -23,8 +23,6 @@ interface WelcomeScreenProps {
   onLanguageChange: (language: string) => void;
   level: LearnerLevel;
   onLevelChange: (level: LearnerLevel) => void;
-  tutorMode: TutorMode;
-  onTutorModeChange: (mode: TutorMode) => void;
   isLoading: boolean;
   serverConfigured: boolean | null;
 }
@@ -45,8 +43,6 @@ export function WelcomeScreen({
   onLanguageChange,
   level,
   onLevelChange,
-  tutorMode,
-  onTutorModeChange,
   isLoading,
   serverConfigured,
 }: WelcomeScreenProps) {
@@ -81,7 +77,7 @@ export function WelcomeScreen({
               A tutor that helps you discover the answer.
             </h1>
             <p className="text-base sm:text-[17px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Ask any Mathematics, Logical Reasoning, or Programming problem—AI Analyzer guides you with hints first, and reveals the full step-by-step explanation whenever you ask for it.
+              Ask any Mathematics, Logical Reasoning, or Programming problem—Apna Mentor guides you with hints first, and reveals the full step-by-step explanation whenever you ask for it.
             </p>
           </div>
 
@@ -104,8 +100,6 @@ export function WelcomeScreen({
             onLanguageChange={onLanguageChange}
             level={level}
             onLevelChange={onLevelChange}
-            tutorMode={tutorMode}
-            onTutorModeChange={onTutorModeChange}
             isLoading={isLoading}
             variant="hero"
           />
@@ -218,7 +212,7 @@ export function WelcomeScreen({
                 type="text"
                 value={worldQuestion}
                 onChange={(e) => setWorldQuestion(e.target.value)}
-                maxLength={4000}
+                maxLength={32000}
                 placeholder="Ask any question in the world (e.g., How does GPS calculate my exact location?)"
                 aria-label="Ask any question in the world for a complete explanation"
                 className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
@@ -274,7 +268,7 @@ export function WelcomeScreen({
         {/* Quiet instructional disclaimer */}
         <footer className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
           <span>
-            AI Analyzer helps you reason through problems step by step. Always verify critical exam work or production code.
+            Apna Mentor helps you reason through problems step by step. Always verify critical exam work or production code.
           </span>
           <span>No sign-in required · Saved locally in your browser</span>
         </footer>

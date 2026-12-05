@@ -24,7 +24,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error) {
-    console.error("[AI Analyzer] Recovered from UI render error:", error.message);
+    console.error("[Apna Mentor] Recovered from UI render error:", error.message);
   }
 
   handleRecover = () => {

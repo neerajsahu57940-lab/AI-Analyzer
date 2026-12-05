@@ -129,6 +129,7 @@ export function saveConversations(conversations: Conversation[]): void {
       messages: conv.messages.map((msg) => ({
         ...msg,
         imagePreviewUrl: undefined,
+        imageAttachment: undefined,
       })),
     }));
     localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(sanitized));
@@ -149,7 +150,7 @@ export function exportConversationAsMarkdown(conv: Conversation): string {
   const header = `# ${conv.title}\n\n- Subject: ${conv.resolvedSubject}\n- Level: ${conv.level}\n- Language: ${conv.language}\n- Updated: ${new Date(conv.updatedAt).toLocaleString()}\n\n---\n\n`;
   const body = conv.messages
     .map((m) => {
-      const speaker = m.role === "user" ? "Learner" : "AI Analyzer";
+      const speaker = m.role === "user" ? "Learner" : "Apna Mentor";
       const time = new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       return `## ${speaker} (${time})\n\n${m.content}\n`;
     })

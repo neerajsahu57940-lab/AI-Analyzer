@@ -26,7 +26,6 @@ import type {
   LearnerLevel,
   LearningAction,
   SubjectType,
-  TutorMode,
 } from "../types/learning.ts";
 import { MarkdownRenderer } from "./MarkdownRenderer.tsx";
 import { QuestionComposer } from "./QuestionComposer.tsx";
@@ -42,11 +41,10 @@ interface ConversationViewProps {
     learnerAttempt?: string
   ) => void;
   onRegenerateLast: () => void;
-  onRetryMessage: (messageId: string) => void;
+  onRetryMessage: (messageId: string, isAutoRetry?: boolean) => void;
   onSubjectChange: (subject: SubjectType) => void;
   onLanguageChange: (language: string) => void;
   onLevelChange: (level: LearnerLevel) => void;
-  onTutorModeChange: (mode: TutorMode) => void;
   onToggleSave: () => void;
   onExport: () => void;
   onClearConversation: () => void;
@@ -63,7 +61,6 @@ export function ConversationView({
   onSubjectChange,
   onLanguageChange,
   onLevelChange,
-  onTutorModeChange,
   onToggleSave,
   onExport,
   onClearConversation,
@@ -87,7 +84,7 @@ export function ConversationView({
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [conversation.messages.length, isLoading]);
 
   const handleCopyAnswer = async (msg: ChatMessage) => {
@@ -102,28 +99,32 @@ export function ConversationView({
 
   const handleSpeakToggle = (msg: ChatMessage) => {
     if (!speechSupported) return;
-    if (speakingId === msg.id) {
+    try {
+      if (speakingId === msg.id) {
+        window.speechSynthesis.cancel();
+        setSpeakingId(null);
+        return;
+      }
       window.speechSynthesis.cancel();
+
+      const plain = msg.content
+        .replace(/```[\s\S]*?```/g, " Code block omitted. ")
+        .replace(/[$#*`_~>]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      const utterance = new SpeechSynthesisUtterance(plain);
+      const matched = LANGUAGE_OPTIONS.find((l) => l.code === (msg.language || conversation.language));
+      if (matched?.speechLocale) {
+        utterance.lang = matched.speechLocale;
+      }
+      utterance.onend = () => setSpeakingId(null);
+      utterance.onerror = () => setSpeakingId(null);
+      setSpeakingId(msg.id);
+      window.speechSynthesis.speak(utterance);
+    } catch {
       setSpeakingId(null);
-      return;
     }
-    window.speechSynthesis.cancel();
-
-    const plain = msg.content
-      .replace(/```[\s\S]*?```/g, " Code block omitted. ")
-      .replace(/[$#*`_~>]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    const utterance = new SpeechSynthesisUtterance(plain);
-    const matched = LANGUAGE_OPTIONS.find((l) => l.code === (msg.language || conversation.language));
-    if (matched?.speechLocale) {
-      utterance.lang = matched.speechLocale;
-    }
-    utterance.onend = () => setSpeakingId(null);
-    utterance.onerror = () => setSpeakingId(null);
-    setSpeakingId(msg.id);
-    window.speechSynthesis.speak(utterance);
   };
 
   const handleSubmitAttempt = (e: React.FormEvent) => {
@@ -277,27 +278,29 @@ export function ConversationView({
                   msg={msg}
                   isLastMessage={isLastMessage}
                   isLoading={isLoading}
-                  onRetry={() => onRetryMessage(msg.id)}
+                  onRetry={(isAuto) => onRetryMessage(msg.id, isAuto)}
                 />
               );
             }
 
             const msgMeta = SUBJECT_META[msg.subject || conversation.resolvedSubject] ?? SUBJECT_META.general;
-            const assumptions = msg.structured?.assumptions ?? [];
+            const assumptions = Array.isArray(msg.structured?.assumptions)
+              ? msg.structured.assumptions
+              : [];
             const msgModeLabel =
               msg.structured?.mode_used === "hint" ? "Guiding Hint" : "Complete Explanation";
 
             return (
               <article
                 key={msg.id}
-                aria-label="AI Analyzer response"
+                aria-label="Apna Mentor response"
                 className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-2xs"
               >
                 {/* Header metadata (unboxed) */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     <span className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                      AI Analyzer
+                      Apna Mentor
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className={`font-medium ${msgMeta.accentText}`}>{msgMeta.label}</span>
@@ -412,7 +415,7 @@ export function ConversationView({
               className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300"
             >
               <Loader2 className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400 animate-spin shrink-0" aria-hidden="true" />
-              <span>AI Analyzer is thinking through the next step with you...</span>
+              <span>Apna Mentor is thinking through the next step with you...</span>
             </div>
           )}
 
@@ -550,6 +553,7 @@ export function ConversationView({
                   <textarea
                     id="learner-attempt-input"
                     rows={3}
+                    maxLength={32000}
                     value={attemptText}
                     onChange={(e) => setAttemptText(e.target.value)}
                     placeholder="Type your steps, equation, or code attempt here..."
@@ -575,16 +579,16 @@ export function ConversationView({
               )}
 
               {/* Follow-up suggestions */}
-              {lastAssistantMsg.structured?.follow_up_suggestions &&
+              {Array.isArray(lastAssistantMsg.structured?.follow_up_suggestions) &&
                 lastAssistantMsg.structured.follow_up_suggestions.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       Suggested follow-ups
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      {lastAssistantMsg.structured.follow_up_suggestions.map((suggestion) => (
+                      {lastAssistantMsg.structured.follow_up_suggestions.map((suggestion, sIdx) => (
                         <button
-                          key={suggestion}
+                          key={`${sIdx}-${suggestion}`}
                           type="button"
                           onClick={() => onSendMessage(suggestion, "clarify")}
                           className="text-left px-3 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 transition-colors"
@@ -615,8 +619,6 @@ export function ConversationView({
             onLanguageChange={onLanguageChange}
             level={conversation.level}
             onLevelChange={onLevelChange}
-            tutorMode={conversation.tutorMode}
-            onTutorModeChange={onTutorModeChange}
             isLoading={isLoading}
             variant="inline"
             placeholder="Share your attempt, ask for the full answer, or ask a follow-up question..."
@@ -631,26 +633,35 @@ interface QuotaErrorCardProps {
   msg: ChatMessage;
   isLastMessage: boolean;
   isLoading: boolean;
-  onRetry: () => void;
+  onRetry: (isAutoRetry?: boolean) => void;
 }
+
+const MAX_AUTO_RETRIES = 4;
 
 function QuotaErrorCard({ msg, isLastMessage, isLoading, onRetry }: QuotaErrorCardProps) {
   const err = msg.error!;
   const isQuotaError = err.code === "QUOTA_EXCEEDED" || Boolean(err.retryAfterSeconds);
-  const initialSeconds = Math.max(2, err.retryAfterSeconds ?? 6);
+  const autoRetriesUsed = err.autoRetryAttempt ?? 0;
+  const canAutoRetry = Boolean(
+    isLastMessage && isQuotaError && err.retryable && autoRetriesUsed < MAX_AUTO_RETRIES
+  );
+  const initialSeconds = Math.max(2, err.retryAfterSeconds ?? 5);
 
   const [secondsLeft, setSecondsLeft] = useState<number>(initialSeconds);
-  const [autoRetryActive, setAutoRetryActive] = useState<boolean>(
-    Boolean(isLastMessage && isQuotaError && err.retryable)
-  );
+  const [autoRetryActive, setAutoRetryActive] = useState<boolean>(canAutoRetry);
   const triggeredRef = useRef(false);
+  const onRetryRef = useRef(onRetry);
+
+  useEffect(() => {
+    onRetryRef.current = onRetry;
+  }, [onRetry]);
 
   useEffect(() => {
     if (!autoRetryActive || isLoading || !isLastMessage) return;
     if (secondsLeft <= 0) {
       if (!triggeredRef.current) {
         triggeredRef.current = true;
-        onRetry();
+        onRetryRef.current(true);
       }
       return;
     }
@@ -659,7 +670,7 @@ function QuotaErrorCard({ msg, isLastMessage, isLoading, onRetry }: QuotaErrorCa
       setSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearTimeout(timer);
-  }, [autoRetryActive, secondsLeft, isLoading, isLastMessage, onRetry]);
+  }, [autoRetryActive, secondsLeft, isLoading, isLastMessage]);
 
   return (
     <article
@@ -679,7 +690,12 @@ function QuotaErrorCard({ msg, isLastMessage, isLoading, onRetry }: QuotaErrorCa
           <p className="text-sm text-red-800 dark:text-red-300 leading-relaxed">{err.message}</p>
           {autoRetryActive && !isLoading && (
             <p className="text-xs font-medium text-red-700 dark:text-red-300 tabular-nums pt-0.5">
-              Retrying automatically in {secondsLeft}s...
+              Retrying automatically in {secondsLeft}s (attempt {autoRetriesUsed + 1} of {MAX_AUTO_RETRIES})...
+            </p>
+          )}
+          {isQuotaError && autoRetriesUsed >= MAX_AUTO_RETRIES && !isLoading && (
+            <p className="text-xs font-medium text-red-700 dark:text-red-300 pt-0.5">
+              Automatic retries paused after {MAX_AUTO_RETRIES} attempts. Click Retry Now when ready.
             </p>
           )}
         </div>
@@ -691,7 +707,7 @@ function QuotaErrorCard({ msg, isLastMessage, isLoading, onRetry }: QuotaErrorCa
             type="button"
             onClick={() => {
               setAutoRetryActive(false);
-              onRetry();
+              onRetry(false);
             }}
             disabled={isLoading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 transition-colors"

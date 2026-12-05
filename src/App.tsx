@@ -4,6 +4,7 @@ import { Sidebar } from "./components/Sidebar.tsx";
 import { WelcomeScreen } from "./components/WelcomeScreen.tsx";
 import { ConversationView } from "./components/ConversationView.tsx";
 import { SettingsModal } from "./components/SettingsModal.tsx";
+import { BinarySearchAnalyzer } from "./components/BinarySearchAnalyzer.tsx";
 import type {
   ApiErrorPayload,
   ChatMessage,
@@ -32,6 +33,28 @@ function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function normalizeClientError(err: unknown, autoRetryAttempt?: number): ApiErrorPayload {
+  if (
+    err &&
+    typeof err === "object" &&
+    "code" in err &&
+    "message" in err &&
+    "retryable" in err
+  ) {
+    const payload = err as ApiErrorPayload;
+    return autoRetryAttempt !== undefined
+      ? { ...payload, autoRetryAttempt }
+      : payload;
+  }
+
+  return {
+    code: "REQUEST_FAILED",
+    message: "Could not reach the AI service right now. Please check your connection and try again.",
+    retryable: true,
+    ...(autoRetryAttempt !== undefined ? { autoRetryAttempt } : {}),
+  };
+}
+
 export default function App() {
   const [preferences, setPreferences] = useState<UserPreferences>(() => loadPreferences());
   const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations());
@@ -42,11 +65,11 @@ export default function App() {
   const [draftSubject, setDraftSubject] = useState<SubjectType>(() => loadPreferences().defaultSubject);
   const [draftLanguage, setDraftLanguage] = useState<string>(() => loadPreferences().defaultLanguage);
   const [draftLevel, setDraftLevel] = useState<LearnerLevel>(() => loadPreferences().defaultLevel);
-  const [draftTutorMode, setDraftTutorMode] = useState<TutorMode>(() => loadPreferences().defaultTutorMode);
 
   const [isLoading, setIsLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [binarySearchOpen, setBinarySearchOpen] = useState(false);
   const [serverConfigured, setServerConfigured] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -91,45 +114,72 @@ export default function App() {
       learnerAttempt?: string;
       image?: ImageAttachment;
     }): Promise<TutorResponsePayload> => {
-      const response = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: params.question,
-          history: params.history,
-          subject: params.subject,
-          language: params.language,
-          level: params.level,
-          tutorMode: params.tutorMode,
-          action: params.action,
-          learnerAttempt: params.learnerAttempt,
-          image: params.image
-            ? { mimeType: params.image.mimeType, data: params.image.data }
-            : undefined,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 95000);
 
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        const headerRetryAfter = Number(response.headers.get("Retry-After"));
-        const errPayload: ApiErrorPayload = data?.error ?? {
-          code: response.status === 429 ? "QUOTA_EXCEEDED" : "NETWORK_ERROR",
-          message:
-            response.status === 429
-              ? "Provider quota limit reached right now. Retrying automatically shortly."
-              : "Unable to reach AI Analyzer right now. Please try again.",
-          retryable: true,
-          retryAfterSeconds:
-            Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
-              ? headerRetryAfter
-              : response.status === 429
-              ? 6
+      try {
+        const response = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            question: params.question,
+            history: params.history,
+            subject: params.subject,
+            language: params.language,
+            level: params.level,
+            tutorMode: params.tutorMode,
+            action: params.action,
+            learnerAttempt: params.learnerAttempt,
+            image: params.image
+              ? { mimeType: params.image.mimeType, data: params.image.data }
               : undefined,
-        };
-        throw errPayload;
-      }
+          }),
+        });
 
-      return data as TutorResponsePayload;
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          const headerRetryAfter = Number(response.headers.get("Retry-After"));
+          const errPayload: ApiErrorPayload = data?.error ?? {
+            code: response.status === 429 ? "QUOTA_EXCEEDED" : "NETWORK_ERROR",
+            message:
+              response.status === 429
+                ? "Provider quota limit reached right now. Retrying automatically shortly."
+                : "Unable to reach Apna Mentor right now. Please try again.",
+            retryable: true,
+            retryAfterSeconds:
+              Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
+                ? headerRetryAfter
+                : response.status === 429
+                ? 5
+                : undefined,
+          };
+          throw errPayload;
+        }
+
+        if (!data || typeof data.answer_markdown !== "string" || !data.answer_markdown.trim()) {
+          const invalidErr: ApiErrorPayload = {
+            code: "INVALID_RESPONSE",
+            message: "Apna Mentor received an incomplete response from the server. Please try again.",
+            retryable: true,
+          };
+          throw invalidErr;
+        }
+
+        return data as TutorResponsePayload;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          const timeoutErr: ApiErrorPayload = {
+            code: "CLIENT_TIMEOUT",
+            message: "The request timed out while waiting for Apna Mentor. Please retry.",
+            retryable: true,
+          };
+          throw timeoutErr;
+        }
+        throw normalizeClientError(err);
+      } finally {
+        clearTimeout(timeoutId);
+      }
     },
     []
   );
@@ -144,14 +194,9 @@ export default function App() {
     if ((!questionText && !image) || isLoading) return;
 
     const chosenSubject = subjectOverride ?? draftSubject;
-    const chosenMode: TutorMode =
-      tutorModeOverride ?? (chosenSubject === "general" ? "full_explanation" : draftTutorMode);
+    const chosenMode: TutorMode = tutorModeOverride ?? "hint_first";
     const initialAction: LearningAction =
-      chosenMode === "full_explanation"
-        ? chosenSubject === "general"
-          ? "world_explain"
-          : "standard"
-        : "hint";
+      chosenMode === "full_explanation" ? "world_explain" : "hint";
 
     const convId = makeId();
     const now = Date.now();
@@ -162,6 +207,8 @@ export default function App() {
       id: makeId(),
       role: "user",
       content: userDisplayText,
+      originalQuestion: questionText,
+      imageAttachment: image,
       createdAt: now,
       level: draftLevel,
       action: initialAction,
@@ -188,6 +235,7 @@ export default function App() {
     };
 
     setConversations((prev) => [newConversation, ...prev]);
+    setBinarySearchOpen(false);
     setActiveConversationId(convId);
     if (!promptOverride) setHomeQuestion("");
     setIsLoading(true);
@@ -230,19 +278,12 @@ export default function App() {
         )
       );
     } catch (err) {
-      const apiErr = err as ApiErrorPayload;
       const errorMsg: ChatMessage = {
         id: makeId(),
         role: "assistant",
         content: "",
         createdAt: Date.now(),
-        error: apiErr?.message
-          ? apiErr
-          : {
-              code: "REQUEST_FAILED",
-              message: "Could not reach the AI service right now. Please try again.",
-              retryable: true,
-            },
+        error: normalizeClientError(err),
       };
       setConversations((prev) =>
         prev.map((c) =>
@@ -276,6 +317,9 @@ export default function App() {
       id: makeId(),
       role: "user",
       content: displayContent,
+      originalQuestion: trimmed,
+      learnerAttempt,
+      imageAttachment: image,
       createdAt: Date.now(),
       level: activeConversation.level,
       action,
@@ -330,7 +374,12 @@ export default function App() {
             ? {
                 ...c,
                 resolvedSubject: result.subject || c.resolvedSubject,
-                tutorMode: result.mode_used === "full_explanation" ? "full_explanation" : c.tutorMode,
+                tutorMode:
+                  action === "practice" && result.mode_used === "hint"
+                    ? "hint_first"
+                    : result.mode_used === "full_explanation"
+                    ? "full_explanation"
+                    : c.tutorMode,
                 updatedAt: Date.now(),
                 messages: [...c.messages, assistantMsg],
               }
@@ -338,19 +387,12 @@ export default function App() {
         )
       );
     } catch (err) {
-      const apiErr = err as ApiErrorPayload;
       const errorMsg: ChatMessage = {
         id: makeId(),
         role: "assistant",
         content: "",
         createdAt: Date.now(),
-        error: apiErr?.message
-          ? apiErr
-          : {
-              code: "REQUEST_FAILED",
-              message: "Could not reach the AI service right now. Please try again.",
-              retryable: true,
-            },
+        error: normalizeClientError(err),
       };
       setConversations((prev) =>
         prev.map((c) =>
@@ -364,17 +406,23 @@ export default function App() {
     }
   };
 
-  const handleRetryOrRegenerate = async (removeMessageId?: string) => {
+  const handleRetryOrRegenerate = async (removeMessageId?: string, isAutoRetry = false) => {
     if (!activeConversation || isLoading) return;
     const convId = activeConversation.id;
 
     const msgs = [...activeConversation.messages];
+    let priorAutoRetryAttempt = 0;
     if (removeMessageId) {
       const idx = msgs.findIndex((m) => m.id === removeMessageId);
-      if (idx !== -1) msgs.splice(idx, 1);
+      if (idx !== -1) {
+        priorAutoRetryAttempt = msgs[idx]?.error?.autoRetryAttempt ?? 0;
+        msgs.splice(idx, 1);
+      }
     } else if (msgs[msgs.length - 1]?.role === "assistant") {
       msgs.pop();
     }
+
+    const nextAutoRetryAttempt = isAutoRetry ? priorAutoRetryAttempt + 1 : 0;
 
     const lastUser = [...msgs].reverse().find((m) => m.role === "user");
     if (!lastUser) return;
@@ -390,14 +438,20 @@ export default function App() {
     setIsLoading(true);
 
     try {
+      const retryQuestion = lastUser.imageAttachment
+        ? (lastUser.originalQuestion ?? "")
+        : (lastUser.originalQuestion || lastUser.content);
+
       const result = await callTutorApi({
-        question: lastUser.content,
+        question: retryQuestion,
         history: historyBeforeLastUser,
         subject: activeConversation.subject,
         language: activeConversation.language,
         level: activeConversation.level,
         tutorMode: activeConversation.tutorMode,
         action: lastUser.action || "standard",
+        learnerAttempt: lastUser.learnerAttempt,
+        image: lastUser.imageAttachment,
       });
 
       const assistantMsg: ChatMessage = {
@@ -425,19 +479,12 @@ export default function App() {
         )
       );
     } catch (err) {
-      const apiErr = err as ApiErrorPayload;
       const errorMsg: ChatMessage = {
         id: makeId(),
         role: "assistant",
         content: "",
         createdAt: Date.now(),
-        error: apiErr?.message
-          ? apiErr
-          : {
-              code: "REQUEST_FAILED",
-              message: "Could not reach the AI service right now. Please try again.",
-              retryable: true,
-            },
+        error: normalizeClientError(err, nextAutoRetryAttempt),
       };
       setConversations((prev) =>
         prev.map((c) =>
@@ -452,19 +499,16 @@ export default function App() {
   };
 
   const handleNewChat = () => {
+    setBinarySearchOpen(false);
     setActiveConversationId(null);
     setFollowUpInput("");
     setSidebarOpen(false);
   };
 
   const handleSelectSubjectHome = (subject: SubjectType) => {
+    setBinarySearchOpen(false);
     setActiveConversationId(null);
     setDraftSubject(subject);
-    if (subject === "general") {
-      setDraftTutorMode("full_explanation");
-    } else {
-      setDraftTutorMode("hint_first");
-    }
     setSidebarOpen(false);
   };
 
@@ -489,9 +533,9 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${conv.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "ai-analyzer-session"}.md`;
+    a.download = `${conv.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "apna-mentor-session"}.md`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleUpdateConversationSetting = (
@@ -514,15 +558,19 @@ export default function App() {
       <Header
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         onGoHome={() => {
+          setBinarySearchOpen(false);
           setActiveConversationId(null);
           setDraftSubject("auto");
-          setDraftTutorMode(preferences.defaultTutorMode);
         }}
         onSelectSubjectHome={handleSelectSubjectHome}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenBinarySearch={() => {
+          setBinarySearchOpen(true);
+          setSidebarOpen(false);
+        }}
         onNewChat={handleNewChat}
         activeSubject={activeConversation ? activeConversation.subject : draftSubject}
-        isOnHome={!activeConversation}
+        isOnHome={!activeConversation && !binarySearchOpen}
+        isBinarySearchActive={binarySearchOpen}
       />
 
       <div className="flex-1 flex min-h-0">
@@ -530,8 +578,11 @@ export default function App() {
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           conversations={conversations}
-          activeConversationId={activeConversationId}
-          onSelectConversation={(id) => setActiveConversationId(id)}
+          activeConversationId={binarySearchOpen ? null : activeConversationId}
+          onSelectConversation={(id) => {
+            setBinarySearchOpen(false);
+            setActiveConversationId(id);
+          }}
           onNewChat={handleNewChat}
           onToggleSave={handleToggleSave}
           onDeleteConversation={handleDeleteConversation}
@@ -544,18 +595,24 @@ export default function App() {
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-[calc(100vh-4rem)]">
-          {activeConversation ? (
+          {binarySearchOpen ? (
+            <BinarySearchAnalyzer
+              onBackHome={() => setBinarySearchOpen(false)}
+              onPracticeWithTutor={(prompt) =>
+                handleStartNewQuestion(prompt, "programming", undefined, "hint_first")
+              }
+            />
+          ) : activeConversation ? (
             <ConversationView
               conversation={activeConversation}
               followUpInput={followUpInput}
               onFollowUpInputChange={setFollowUpInput}
               onSendMessage={handleSendFollowUp}
               onRegenerateLast={() => handleRetryOrRegenerate()}
-              onRetryMessage={(msgId) => handleRetryOrRegenerate(msgId)}
+              onRetryMessage={(msgId, isAuto) => handleRetryOrRegenerate(msgId, isAuto)}
               onSubjectChange={(subject) => handleUpdateConversationSetting({ subject })}
               onLanguageChange={(language) => handleUpdateConversationSetting({ language })}
               onLevelChange={(level) => handleUpdateConversationSetting({ level })}
-              onTutorModeChange={(tutorMode) => handleUpdateConversationSetting({ tutorMode })}
               onToggleSave={() => handleToggleSave(activeConversation.id)}
               onExport={() => handleExportConversation(activeConversation.id)}
               onClearConversation={() => handleDeleteConversation(activeConversation.id)}
@@ -567,16 +624,11 @@ export default function App() {
               onQuestionInputChange={setHomeQuestion}
               onSubmitQuestion={handleStartNewQuestion}
               subject={draftSubject}
-              onSubjectChange={(subj) => {
-                setDraftSubject(subj);
-                if (subj === "general") setDraftTutorMode("full_explanation");
-              }}
+              onSubjectChange={setDraftSubject}
               language={draftLanguage}
               onLanguageChange={setDraftLanguage}
               level={draftLevel}
               onLevelChange={setDraftLevel}
-              tutorMode={draftTutorMode}
-              onTutorModeChange={setDraftTutorMode}
               isLoading={isLoading}
               serverConfigured={serverConfigured}
             />
@@ -593,7 +645,6 @@ export default function App() {
           setDraftLanguage(next.defaultLanguage);
           setDraftLevel(next.defaultLevel);
           setDraftSubject(next.defaultSubject);
-          setDraftTutorMode(next.defaultTutorMode);
         }}
         conversations={conversations}
         onClearAllHistory={handleClearAllHistory}

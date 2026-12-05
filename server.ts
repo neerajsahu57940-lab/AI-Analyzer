@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import {
+  CACHE_LIMITS,
   generateTutorAnswer,
   getProviderConfig,
   ProviderError,
@@ -36,8 +37,10 @@ const ALLOWED_ACTIONS = new Set<LearningAction>([
   "report_fix",
 ]);
 const ALLOWED_IMAGE_MIME = new Set<ImageAttachment["mimeType"]>(["image/png", "image/jpeg", "image/webp"]);
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const MAX_QUESTION_CHARS = 4000;
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_QUESTION_CHARS = 32000;
+const MAX_HISTORY_TURNS = 60;
+const MAX_HISTORY_TURN_CHARS = 16000;
 
 function validateAndSanitizeRequest(body: unknown): {
   question: string;
@@ -109,7 +112,8 @@ function validateAndSanitizeRequest(body: unknown): {
     }
     const imgObj = payload.image as Record<string, unknown>;
     const mimeType = typeof imgObj.mimeType === "string" ? imgObj.mimeType.trim() : "";
-    const data = typeof imgObj.data === "string" ? imgObj.data.trim() : "";
+    const rawData = typeof imgObj.data === "string" ? imgObj.data : "";
+    const data = rawData.replace(/\s+/g, "");
 
     if (!ALLOWED_IMAGE_MIME.has(mimeType as ImageAttachment["mimeType"])) {
       throw new ProviderError(
@@ -128,7 +132,7 @@ function validateAndSanitizeRequest(body: unknown): {
     if (estimatedBytes > MAX_IMAGE_BYTES) {
       throw new ProviderError(
         "IMAGE_TOO_LARGE",
-        "Image is too large. Please choose an image under 4 MB.",
+        "Image is too large. Please choose an image under 20 MB.",
         400,
         false
       );
@@ -151,13 +155,13 @@ function validateAndSanitizeRequest(body: unknown): {
 
   const history: ChatTurn[] = [];
   if (Array.isArray(payload.history)) {
-    for (const item of payload.history.slice(-16)) {
+    for (const item of payload.history.slice(-MAX_HISTORY_TURNS)) {
       if (item && typeof item === "object") {
         const turn = item as Record<string, unknown>;
         const role = turn.role === "assistant" ? "assistant" : turn.role === "user" ? "user" : null;
         const content = typeof turn.content === "string" ? turn.content.trim() : "";
         if (role && content) {
-          history.push({ role, content: content.slice(0, 3500) });
+          history.push({ role, content: content.slice(0, MAX_HISTORY_TURN_CHARS) });
         }
       }
     }
@@ -186,7 +190,7 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: "6mb" }));
+  app.use(express.json({ limit: "30mb" }));
 
   app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (err instanceof SyntaxError) {
@@ -203,7 +207,7 @@ async function startServer() {
       res.status(413).json({
         error: {
           code: "PAYLOAD_TOO_LARGE",
-          message: "Uploaded content exceeds the 4 MB image limit.",
+          message: "Uploaded content exceeds the 20 MB image limit.",
           retryable: false,
         },
       });
@@ -221,6 +225,13 @@ async function startServer() {
       fallbackModel: config.fallbackModel,
       configured: config.configured,
       appRateLimit: "disabled",
+      limits: {
+        maxQuestionChars: MAX_QUESTION_CHARS,
+        maxImageMb: Math.round(MAX_IMAGE_BYTES / (1024 * 1024)),
+        maxHistoryTurns: MAX_HISTORY_TURNS,
+        cacheMaxEntries: CACHE_LIMITS.maxEntries,
+        cacheTtlMinutes: Math.round(CACHE_LIMITS.ttlMs / 60000),
+      },
     });
   });
 
@@ -246,7 +257,7 @@ async function startServer() {
         return;
       }
 
-      console.error("[AI Analyzer] Unexpected error handling /api/ask");
+      console.error("[Apna Mentor] Unexpected error handling /api/ask");
       res.status(500).json({
         error: {
           code: "INTERNAL_ERROR",
@@ -291,7 +302,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, "0.0.0.0", () => {
-    console.log(`AI Analyzer server running on http://0.0.0.0:${port}`);
+    console.log(`Apna Mentor server running on http://0.0.0.0:${port}`);
   });
 }
 

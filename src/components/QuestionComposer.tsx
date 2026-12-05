@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   BookOpen,
-  Compass,
   Globe,
   GraduationCap,
   ImagePlus,
@@ -16,7 +15,7 @@ import {
   LEVEL_OPTIONS,
   SUBJECT_OPTIONS,
 } from "../constants/learningOptions.ts";
-import type { ImageAttachment, LearnerLevel, SubjectType, TutorMode } from "../types/learning.ts";
+import type { ImageAttachment, LearnerLevel, SubjectType } from "../types/learning.ts";
 
 interface QuestionComposerProps {
   value: string;
@@ -28,8 +27,6 @@ interface QuestionComposerProps {
   onLanguageChange: (language: string) => void;
   level: LearnerLevel;
   onLevelChange: (level: LearnerLevel) => void;
-  tutorMode: TutorMode;
-  onTutorModeChange: (mode: TutorMode) => void;
   isLoading: boolean;
   placeholder?: string;
   variant?: "hero" | "inline";
@@ -47,8 +44,8 @@ interface SpeechRecognitionLike {
   stop: () => void;
 }
 
-const MAX_CHARS = 4000;
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_CHARS = 32000;
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export function QuestionComposer({
@@ -61,8 +58,6 @@ export function QuestionComposer({
   onLanguageChange,
   level,
   onLevelChange,
-  tutorMode,
-  onTutorModeChange,
   isLoading,
   placeholder = "Paste a Maths, Reasoning, or Coding problem to get a guiding hint first...",
   variant = "hero",
@@ -107,7 +102,7 @@ export function QuestionComposer({
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setAttachmentError("Image must be smaller than 4 MB.");
+      setAttachmentError("Image must be smaller than 20 MB.");
       return;
     }
 
@@ -134,8 +129,13 @@ export function QuestionComposer({
   };
 
   const toggleVoiceInput = () => {
+    setAttachmentError(null);
     if (isListening) {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore stop errors
+      }
       setIsListening(false);
       return;
     }
@@ -147,34 +147,43 @@ export function QuestionComposer({
     const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!Ctor) return;
 
-    const recognition = new Ctor();
-    const matchedLang = LANGUAGE_OPTIONS.find((l) => l.code === language);
-    recognition.lang = matchedLang?.speechLocale || "en-US";
-    recognition.interimResults = false;
-    recognition.continuous = false;
+    try {
+      const recognition = new Ctor();
+      const matchedLang = LANGUAGE_OPTIONS.find((l) => l.code === language);
+      recognition.lang = matchedLang?.speechLocale || "en-US";
+      recognition.interimResults = false;
+      recognition.continuous = false;
 
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript ?? "";
-      if (transcript.trim()) {
-        onChange(value ? `${value.trimEnd()} ${transcript.trim()}` : transcript.trim());
-      }
-    };
-    recognition.onerror = () => {
-      setIsListening(false);
-    };
-    recognition.onend = () => {
-      setIsListening(false);
-    };
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript ?? "";
+        if (transcript.trim()) {
+          onChange(value ? `${value.trimEnd()} ${transcript.trim()}` : transcript.trim());
+        }
+      };
+      recognition.onerror = () => {
+        setIsListening(false);
+      };
+      recognition.onend = () => {
+        setIsListening(false);
+      };
 
-    recognitionRef.current = recognition;
-    setIsListening(true);
-    recognition.start();
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setAttachmentError("Voice input is unavailable in this browser or context.");
+    }
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (isLoading) return;
     if (!value.trim() && !attachment) return;
+    if (value.length > MAX_CHARS) {
+      setAttachmentError(`Please keep your message under ${MAX_CHARS.toLocaleString()} characters.`);
+      return;
+    }
     const currentAttachment = attachment;
     setAttachment(undefined);
     setAttachmentError(null);
@@ -189,8 +198,7 @@ export function QuestionComposer({
   };
 
   const canSubmit = !isLoading && (value.trim().length > 0 || Boolean(attachment));
-  const resolvedLabel =
-    submitLabel || (tutorMode === "hint_first" ? "Get First Hint" : "Explain Completely");
+  const resolvedLabel = submitLabel || "Get Hint";
 
   return (
     <form
@@ -249,27 +257,6 @@ export function QuestionComposer({
       <div className="px-3.5 py-2.5 border-t border-slate-100 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2.5">
         {/* Learning selectors */}
         <div className="flex flex-wrap items-center gap-2">
-          <label
-            title="Hint-First guides you with clues before revealing the answer"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/70 text-xs font-medium text-blue-800 dark:text-blue-200"
-          >
-            <Compass className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
-            <span className="sr-only">Tutor mode</span>
-            <select
-              value={tutorMode}
-              onChange={(e) => onTutorModeChange(e.target.value as TutorMode)}
-              aria-label="Tutor mode"
-              className="bg-transparent focus:outline-none cursor-pointer pr-1"
-            >
-              <option value="hint_first" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                Hint-First Tutor
-              </option>
-              <option value="full_explanation" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                Complete Explanation
-              </option>
-            </select>
-          </label>
-
           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200">
             <BookOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
             <span className="sr-only">Subject</span>
@@ -324,7 +311,7 @@ export function QuestionComposer({
 
         {/* Media + Submit */}
         <div className="flex items-center gap-2 ml-auto">
-          {value.length > 3200 && (
+          {value.length > 26000 && (
             <span className="text-xs text-slate-400 tabular-nums">
               {value.length}/{MAX_CHARS}
             </span>
@@ -343,7 +330,7 @@ export function QuestionComposer({
             onClick={() => fileInputRef.current?.click()}
             disabled={isLoading}
             aria-label="Upload an image of a math problem or code"
-            title="Upload problem image (PNG, JPG, WebP up to 4 MB)"
+            title="Upload problem image (PNG, JPG, WebP up to 20 MB)"
             className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 transition-colors disabled:opacity-50"
           >
             <ImagePlus className="w-4 h-4" aria-hidden="true" />
